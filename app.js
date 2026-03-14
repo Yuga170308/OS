@@ -30,6 +30,8 @@
   const modalTitle     = $('modal-title');
   const inputArrival   = $('input-arrival');
   const inputBurst     = $('input-burst');
+  const inputNice      = $('input-nice');
+  const niceHint       = $('nice-hint');
   const inputColor     = $('input-color');
   const colorPreview   = $('color-preview');
   const btnModalSubmit = $('btn-modal-submit');
@@ -42,7 +44,8 @@
     FCFS: 'Processes are executed in the order they arrive. Simple but may cause long waiting times.',
     SJF: 'Executes the shortest job first. Minimizes average waiting time but may cause starvation.',
     RR: 'Each process gets a fixed time quantum in circular order. Fair and responsive for time-sharing systems.',
-    SRTF: 'Preemptive version of SJF. Always executes the process with the shortest remaining time.'
+    SRTF: 'Preemptive version of SJF. Always executes the process with the shortest remaining time.',
+    PRIORITY_NICE: 'Executes processes based on their Linux Nice Value (-20 to 19). Lower nice values run first.'
   };
 
   // ── Random color generator (HSL with high saturation) ──
@@ -123,12 +126,20 @@
     processes.forEach((p, i) => {
       const div = document.createElement('div');
       div.className = 'process-item';
+      
+      const niceVal = p.nice !== undefined ? p.nice : 0;
+      const niceBadgeClass = niceVal < 0 ? 'nice-badge-high' : (niceVal > 0 ? 'nice-badge-low' : 'nice-badge-default');
+      const niceText = niceVal > 0 ? `+${niceVal}` : niceVal;
+
       div.innerHTML = `
         <div class="process-color-badge" style="background:${p.background}" title="Click to edit">
           <span class="edit-icon">✏️</span>
         </div>
         <div class="process-info">
-          <div class="process-name">Process ${i + 1}</div>
+          <div class="process-name">
+            Process ${i + 1}
+            <span class="nice-badge ${niceBadgeClass}" title="Nice Value">NI: ${niceText}</span>
+          </div>
           <div class="process-detail">Arrival Time : ${p.arrival_time}</div>
           <div class="process-detail">Burst Time : ${p.burst_time}</div>
         </div>
@@ -144,6 +155,8 @@
     modalTitle.textContent = 'Add Process';
     inputArrival.value = 0;
     inputBurst.value = 1;
+    if (inputNice) inputNice.value = 0;
+    if (niceHint) niceHint.textContent = 'Linux Priority: 20 (Default)';
     const col = randomColor();
     inputColor.value = hslToHex(col);
     colorPreview.style.background = col;
@@ -156,6 +169,11 @@
     modalTitle.textContent = `Edit Process ${index + 1}`;
     inputArrival.value = p.arrival_time;
     inputBurst.value = p.burst_time;
+    if (inputNice) {
+      const niceVal = p.nice !== undefined ? p.nice : 0;
+      inputNice.value = niceVal;
+      niceHint.textContent = `Linux Priority: ${20 - niceVal} ${niceVal === 0 ? '(Default)' : ''}`;
+    }
     inputColor.value = hslToHex(p.background);
     colorPreview.style.background = p.background;
     modalOverlay.classList.add('active');
@@ -184,21 +202,46 @@
   }
 
   // ── Submit modal ──────────────────────────────────
+  if (inputNice) {
+    inputNice.addEventListener('input', () => {
+      let val = parseInt(inputNice.value);
+      if (isNaN(val)) val = 0;
+      if (val < -20) val = -20;
+      if (val > 19) val = 19;
+      niceHint.textContent = `Linux Priority: ${20 - val} ${val === 0 ? '(Default)' : ''}`;
+    });
+  }
+
   btnModalSubmit.addEventListener('click', () => {
     const arrival = Math.max(0, parseInt(inputArrival.value) || 0);
     const burst = Math.max(1, parseInt(inputBurst.value) || 1);
+    
+    let nice = 0;
+    if (inputNice) {
+      nice = parseInt(inputNice.value) || 0;
+      nice = Math.max(-20, Math.min(19, nice));
+    }
     const bg = inputColor.value;
+
+    const priority = typeof niceToLinuxPriority === 'function' ? niceToLinuxPriority(nice) : 20 - nice;
+    const weight = typeof niceToWeight === 'function' ? niceToWeight(nice) : 1024;
 
     if (editIndex !== null) {
       processes[editIndex].arrival_time = arrival;
       processes[editIndex].burst_time = burst;
       processes[editIndex].background = bg;
+      processes[editIndex].nice = nice;
+      processes[editIndex].priority = priority;
+      processes[editIndex].weight = weight;
     } else {
       processes.push({
         process_id: processes.length + 1,
         arrival_time: arrival,
         burst_time: burst,
-        background: bg
+        background: bg,
+        nice: nice,
+        priority: priority,
+        weight: weight
       });
     }
 
@@ -208,6 +251,8 @@
     // Reset for next add
     inputArrival.value = 0;
     inputBurst.value = 1;
+    if (inputNice) inputNice.value = 0;
+    if (niceHint) niceHint.textContent = 'Linux Priority: 20 (Default)';
     const newCol = randomColor();
     inputColor.value = hslToHex(newCol);
     colorPreview.style.background = newCol;
@@ -356,11 +401,20 @@
 
     // Render table rows
     calculated.forEach(p => {
+      const niceVal = p.nice !== undefined ? p.nice : 0;
+      const priority = p.priority !== undefined ? p.priority : (20 - niceVal);
+      const weight = p.weight !== undefined ? p.weight : 1024;
+      const niceBadgeClass = niceVal < 0 ? 'nice-badge-high' : (niceVal > 0 ? 'nice-badge-low' : 'nice-badge-default');
+      const niceText = niceVal > 0 ? `+${niceVal}` : niceVal;
+
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><span class="process-id-badge" style="background:${p.background}">${p.process_id}</span></td>
         <td>${p.arrival_time}</td>
         <td>${p.burst_time}</td>
+        <td><span class="nice-badge ${niceBadgeClass}">${niceText}</span></td>
+        <td>${priority}</td>
+        <td>${weight}</td>
         <td>${p.waitingTime}</td>
         <td>${p.turnaroundTime}</td>
       `;
@@ -370,7 +424,7 @@
     // Total row
     const tfoot = document.createElement('tr');
     tfoot.innerHTML = `
-      <td colspan="3">Total</td>
+      <td colspan="6">Total</td>
       <td>${totalWaitingTime}</td>
       <td>${totalTurnaroundTime}</td>
     `;
@@ -429,11 +483,23 @@
       case 'SJF':  sequence = shortestJobFirst(processes); break;
       case 'RR':   sequence = roundRobin(processes, parseInt(quantumInput.value) || 2); break;
       case 'SRTF': sequence = shortestRemainingTimeFirst(processes); break;
+      case 'PRIORITY_NICE': sequence = typeof prioritySchedulingWithNice === 'function' ? prioritySchedulingWithNice(processes) : firstComeFirstServe(processes); break;
     }
 
     resultsSection.style.display = '';
     renderGantt(sequence);
     calculateAndRenderTable(processes, sequence, algo);
+    
+    // Render Linux Nice Analysis panel
+    const linuxAnalysisSection = $('linux-analysis-section');
+    if (linuxAnalysisSection) {
+      if (algo === 'PRIORITY_NICE') {
+        renderLinuxAnalysis(processes);
+        linuxAnalysisSection.style.display = 'block';
+      } else {
+        linuxAnalysisSection.style.display = 'none';
+      }
+    }
 
     // Smooth scroll to results
     setTimeout(() => {
@@ -442,6 +508,37 @@
   }
 
   btnSubmit.addEventListener('click', simulate);
+
+  // ── Linux Analysis Rendering ──────────────────────
+  function renderLinuxAnalysis(procs) {
+    const tbody = $('linux-analysis-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const validProcs = procs.filter(p => p.arrival_time !== -1);
+    const totalWeight = validProcs.reduce((sum, p) => sum + (p.weight || 1024), 0);
+
+    validProcs.forEach(p => {
+      const niceVal = p.nice !== undefined ? p.nice : 0;
+      const weight = p.weight !== undefined ? p.weight : 1024;
+      
+      const niceBadgeClass = niceVal < 0 ? 'nice-badge-high' : (niceVal > 0 ? 'nice-badge-low' : 'nice-badge-default');
+      const niceText = niceVal > 0 ? `+${niceVal}` : niceVal;
+
+      const weightFraction = totalWeight > 0 ? (weight / totalWeight).toFixed(4) : 0;
+      const timeSlice = typeof calculateTimeSlice === 'function' ? calculateTimeSlice(niceVal, totalWeight).toFixed(2) : 0;
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="process-id-badge" style="background:${p.background}">${p.process_id}</span></td>
+        <td><span class="nice-badge ${niceBadgeClass}">${niceText}</span></td>
+        <td style="font-family: 'Space Mono', monospace;">${weight}</td>
+        <td style="color: #94a3b8;">${(weightFraction * 100).toFixed(1)}%</td>
+        <td style="color: #60a5fa; font-weight: 600;">${timeSlice}ms</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
 
   // ── Add Process button ────────────────────────────
   btnAddProcess.addEventListener('click', openAddModal);

@@ -26,6 +26,7 @@
           <option value="RR">Round Robin</option>
           <option value="SJF">Shortest Job First</option>
           <option value="SRTF">Shortest Remaining Time First</option>
+          <option value="PRIORITY_NICE">Priority Scheduling (Linux Nice)</option>
         </select>
 
         <!-- Algorithm description (blurred) -->
@@ -89,6 +90,9 @@
                 <th>Process ID</th>
                 <th>Arrival Time</th>
                 <th>Burst Time</th>
+                <th>Nice Value</th>
+                <th>Priority</th>
+                <th>Weight</th>
                 <th>Waiting Time</th>
                 <th>Turnaround Time</th>
               </tr>
@@ -100,6 +104,26 @@
         </div>
 
         <div class="summary-stats" id="summary-stats"></div>
+      </div>
+
+      <!-- Linux Analysis Section -->
+      <div class="linux-analysis-section pop-in" id="linux-analysis-section" style="display:none; margin-top: 2rem; padding: 1.5rem; background: rgba(15, 23, 42, 0.4); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 12px;">
+        <h3 style="font-family: 'Space Mono', monospace; font-size: 1.1rem; margin-bottom: 1rem; color: #60a5fa;">Linux Nice Value Analysis</h3>
+        <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 1rem;">This section demonstrates how the Linux Completely Fair Scheduler (CFS) translates Nice Values into CPU time slices using a base target latency of 6ms.</p>
+        <div class="results-table-wrap">
+          <table class="results-table" id="linux-analysis-table">
+            <thead>
+              <tr>
+                <th>Process ID</th>
+                <th>Nice Value</th>
+                <th>Weight</th>
+                <th>Weight Fraction</th>
+                <th>Time Slice (6ms default)</th>
+              </tr>
+            </thead>
+            <tbody id="linux-analysis-tbody"></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -125,6 +149,11 @@
       <div class="form-group">
         <label for="input-burst">Burst Time</label>
         <input type="number" id="input-burst" min="1" max="100" value="1" placeholder="Default burst time : 1">
+      </div>
+      <div class="form-group">
+        <label for="input-nice">Nice Value (-20 to 19)</label>
+        <input type="number" id="input-nice" min="-20" max="19" value="0" placeholder="Default nice value : 0">
+        <small id="nice-hint" style="display: block; margin-top: 4px; font-size: 0.75rem; color: #94a3b8;">Linux Priority: 20 (Default)</small>
       </div>
       <div class="form-group">
         <label>Choose a color for the process</label>
